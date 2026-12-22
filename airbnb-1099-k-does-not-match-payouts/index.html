@@ -49,8 +49,8 @@ button.btn{font:inherit;font-weight:700;border:2px solid #0f766e;cursor:pointer}
 <p>Print the result, then ask Airbnb for a correction if the form is wrong. Keep the file and the printout with your tax records, and show both to your preparer.</p>
 
 <div class="cta"><b>Want the totals done for you?</b> <a href="https://treblclear.gumroad.com/l/str-books">STR Year-End Books</a> ($17, Excel or Google Sheets) turns your platform's earnings CSV and receipts into Schedule E totals for each property, with or without a 1099-K. <a href="../airbnb-schedule-e-spreadsheet/">See inside</a>. New, and not reviewed by a tax professional. If your bookkeeping app already does this, you don't need it.<br>
-<a class="btn" href="https://treblclear.gumroad.com/l/str-books">See the workbook</a><a class="btn g" href="../airbnb-expenses-schedule-e-lines/">Schedule E line list</a></div>
-<h2>Related</h2><ul><li><a href="../cleaner-hours-100-hour-test/">Do your cleaner's hours count against you in the 100-hour test?</a></li><li><a href="../average-period-of-customer-use/">How to calculate the average period of customer use (the 7-day test)</a></li><li><a href="../str-personal-use-14-day-10-percent-rule/">The 14-day / 10% personal-use rule for short-term rentals</a></li><li><a href="../what-counts-as-material-participation-str/">What counts as material participation hours for a short-term rental</a></li><li><a href="../free-str-hours-log-template/">Free STR hours log template (Excel and Google Sheets)</a></li><li><a href="../no-1099-k-from-airbnb/">No 1099-K from Airbnb? Total your income yourself</a></li><li><a href="../airbnb-schedule-e-spreadsheet/">Airbnb income and expense spreadsheet for Schedule E</a></li><li><a href="../airbnb-expenses-schedule-e-lines/">Which Schedule E line does each Airbnb expense go on?</a></li><li><a href="../str-client-questionnaire-for-tax-preparers/">Short-term rental client questionnaire for tax preparers</a></li></ul>
+<a class="btn" href="https://treblclear.gumroad.com/l/str-books">See the workbook</a><a class="btn g" href="https://www.etsy.com/listing/4644977105">Buy on Etsy</a><a class="btn g" href="../airbnb-expenses-schedule-e-lines/">Schedule E line list</a></div>
+<h2>Related</h2><ul><li><a href="../cleaner-hours-100-hour-test/">Do your cleaner's hours count against you in the 100-hour test?</a></li><li><a href="../average-period-of-customer-use/">How to calculate the average period of customer use (the 7-day test)</a></li><li><a href="../str-personal-use-14-day-10-percent-rule/">The 14-day / 10% personal-use rule for short-term rentals</a></li><li><a href="../what-counts-as-material-participation-str/">What counts as material participation hours for a short-term rental</a></li><li><a href="../free-str-hours-log-template/">Free STR hours log template (Excel and Google Sheets)</a></li><li><a href="../no-1099-k-from-airbnb/">No 1099-K from Airbnb? Total your income yourself</a></li><li><a href="../airbnb-schedule-e-spreadsheet/">Airbnb expense tracker and income spreadsheet for Schedule E</a></li><li><a href="../airbnb-expenses-schedule-e-lines/">Which Schedule E line does each Airbnb expense go on?</a></li><li><a href="../str-client-questionnaire-for-tax-preparers/">Short-term rental client questionnaire for tax preparers</a></li></ul>
 <p class="small">Educational information based on IRC 469 and 280A and Treas. Reg. 1.469-1T and 1.469-5T. Checked against the regulation text in December 2026; not reviewed by a tax professional. Not tax or legal advice. Rules are fact-specific: confirm your position with a qualified tax professional.</p>
 </main>
 <footer><div class="wrap">STR Participation Log is an independent tool, not affiliated with Airbnb, Vrbo or the IRS.</div></footer>
@@ -109,6 +109,18 @@ HT.find = function (header, names) {
   return -1;
 };
 HT.cents = function (x) { return Math.round(x * 100); };
+// Some Airbnb exports (completed payouts) have no header row. A first row with a date and a money value, and no column names, is data.
+HT.isDataRow = function (r) {
+  var names = /^(date|type|amount|listing|confirmation code|start date|payout date|gross earnings)$/i;
+  return !r.some(function (c) { return names.test(c); }) && r.some(function (c) { return !isNaN(HT.date(c, "MDY")) || !isNaN(HT.date(c, "DMY")); }) && r.some(function (c) { return /\d\.\d\d\)?$/.test(c) && HT.money(c) !== null && !isNaN(HT.money(c)); });
+};
+// Airbnb's classic column order, used only when the row's own values fit it. Otherwise nothing is guessed and the person picks.
+HT.guessNoHeader = function (r) {
+  var num = function (i) { var v = HT.money(r[i]); return v === null || !isNaN(v); }, d = !isNaN(HT.date(r[0], "MDY")) || !isNaN(HT.date(r[0], "DMY"));
+  if (r.length >= 15 && d && /^(reservation|payout|adjustment|resolution|co.?host|pass through|host remitted|cancellation)/i.test(r[1] || "") && num(10) && num(11) && num(12) && num(14))
+    return { known: true, date: 0, type: 1, code: 2, start: 3, end: -1, nights: 4, listing: 6, amount: 10, fee: 12, gross: 14, year: r.length >= 17 && /^(\d{4})?$/.test(r[16]) ? 16 : -1 };
+  return {};
+};
 
 // Airbnb's published method: Box 1a = sum of Amount + Host Fee for the year, leaving out Payout and Resolution Adjustment rows and negative adjustments.
 HT.guess1099 = function (h) { return { type: HT.find(h, ["type"]), amount: HT.find(h, ["amount"]), fee: HT.find(h, ["host fee", "service fee", "host service fee"]), year: HT.find(h, ["earnings year"]), date: HT.find(h, ["date"]), listing: HT.find(h, ["listing"]), code: HT.find(h, ["confirmation code"]), gross: HT.find(h, ["gross earnings"]) }; };
@@ -118,7 +130,7 @@ HT.run1099 = function (rows, m, opt) {
   if (m.year < 0 && m.date < 0) throw new Error("Pick the Earnings Year column, or the Date column.");
   var feeSign = 0;
   rows.forEach(function (r, i) {
-    var line = i + 2, type = (r[m.type] || "").trim(), tl = type.toLowerCase();
+    var line = i + (rows.firstLine || 2), type = (r[m.type] || "").trim(), tl = type.toLowerCase();
     var y = m.year >= 0 && r[m.year] ? parseInt(r[m.year], 10) : NaN, t = m.date >= 0 ? HT.date(r[m.date], opt.order) : NaN;
     if (isNaN(y) && !isNaN(t)) y = new Date(t).getUTCFullYear();
     if (isNaN(y)) { out.problems.push("Line " + line + ": no readable year"); return; }
@@ -165,9 +177,14 @@ function tool(root, cfg) {
     map.replaceChildren(); out.replaceChildren();
     try {
       var all = HT.parseCSV(text); if (all.length < 2) throw new Error("No data rows found in this file.");
-      var head = all[0], rows = all.slice(1), g = cfg.guess(head), sel = {};
+      var head = all[0], rows = all.slice(1), g, sel = {}, noHead = !!(cfg.isDataRow && cfg.isDataRow(head));
+      if (noHead) {   // some exports (Airbnb's completed payouts) arrive without a header row: keep row 1 as data
+        rows = all; rows.firstLine = 1; g = cfg.guessNoHeader(head);
+        head = head.map(function (v, i) { return "Column " + (i < 26 ? String.fromCharCode(65 + i) : i + 1) + (v ? " (e.g. " + v.slice(0, 18) + ")" : ""); });
+      } else g = cfg.guess(head);
       map.append(H("p", {}, name + ": " + rows.length + " rows. Check that each column below is right."));
-      cfg.fields.forEach(function (f) { var s = H("select", {}, [H("option", { value: "-1" }, "(none)")].concat(head.map(function (h, i) { return H("option", { value: String(i) }, h || "Column " + (i + 1)); }))); s.value = String(g[f[0]]); sel[f[0]] = s; map.append(H("label", {}, [f[1] + (f[2] ? " *" : ""), s])); });
+      if (noHead) map.append(note("warn", "This file has no header row, so every row is read as data. " + (g.known ? "The columns are set to Airbnb's usual order: check each one against your file." : "Pick each column below.")));
+      cfg.fields.forEach(function (f) { var s = H("select", {}, [H("option", { value: "-1" }, "(none)")].concat(head.map(function (h, i) { return H("option", { value: String(i) }, h || "Column " + (i + 1)); }))); s.value = String(g[f[0]] == null ? -1 : g[f[0]]); sel[f[0]] = s; map.append(H("label", {}, [f[1] + (f[2] ? " *" : ""), s])); });
       var ord = H("select", {}, [H("option", { value: "" }, "Detect"), H("option", { value: "MDY" }, "Month first (US)"), H("option", { value: "DMY" }, "Day first")]); map.append(H("label", {}, ["Date order", ord]));
       var opts = cfg.options(map), go = H("button", { type: "button", class: "btn" }, cfg.button); map.append(H("div", {}, go));
       go.onclick = function () {
@@ -188,7 +205,7 @@ function tool(root, cfg) {
 function field(map, label, props) { var i = H("input", props); map.append(H("label", {}, [label, i])); return i; }
 
 tool(document.getElementById("tool"), {
-  fileLabel: "Airbnb earnings CSV:", button: "Compare", guess: HT.guess1099, dateKeys: ["date"],
+  fileLabel: "Airbnb earnings CSV:", button: "Compare", guess: HT.guess1099, isDataRow: HT.isDataRow, guessNoHeader: HT.guessNoHeader, dateKeys: ["date"],
   fields: [["type", "Type", 1], ["amount", "Amount", 1], ["fee", "Host Fee", 1], ["year", "Earnings Year"], ["date", "Date"], ["listing", "Listing"], ["code", "Confirmation Code"], ["gross", "Gross Earnings"]],
   sample: "Date,Type,Confirmation Code,Listing,Amount,Host Fee,Gross Earnings,Earnings Year\n01/20/2026,Reservation,HMAAA1,Lake Cabin,582.00,18.00,600.00,2026\n01/21/2026,Payout,,,,,,2026\n03/14/2026,Reservation,HMAAA2,Lake Cabin,873.00,27.00,900.00,2026\n03/20/2026,Adjustment,HMAAA2,Lake Cabin,-97.00,,,2026\n07/02/2026,Reservation,HMAAA3,City Loft,1164.00,36.00,1200.00,2026\n07/09/2026,Reservation,HMAAA4,City Loft,485.00,15.00,500.00,2026",
   options: function (map) { var y = field(map, "Tax year", { type: "number", value: String(new Date().getMonth() > 5 ? new Date().getFullYear() : new Date().getFullYear() - 1) }), b = field(map, "Box 1a on your 1099-K (optional)", { type: "text", inputMode: "decimal", placeholder: "3,200.00" }); return function () { var v = HT.money(b.value); if (Number.isNaN(v)) throw new Error("Box 1a is not a number."); return { year: +y.value, box: v }; }; },
